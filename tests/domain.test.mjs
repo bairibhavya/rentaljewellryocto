@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {availability,transition,days,today,addDays,seedProducts} from '../src/domain.js';
+const p=seedProducts[0],s=today(),e=addDays(s,2),b={id:'one',product_id:p.id,start:s,end:e,status:'confirmed'};
+test('confirmed dates block including return day',()=>{assert.equal(availability(p,[b],s,e),'Booked');assert.equal(availability(p,[b],e,e),'Booked')});
+test('date expiry automatically frees reservation',()=>assert.equal(availability(p,[b],addDays(e,1),addDays(e,2)),'Available'));
+test('pending and cancelled requests do not block dates',()=>{for(const status of ['pending','cancelled'])assert.equal(availability(p,[{...b,status}],s,e),'Available')});
+test('overdue checkout stays unavailable until return',()=>{const late={...b,start:addDays(s,-5),end:addDays(s,-1),status:'picked_up'};assert.equal(availability(p,[late],s,e),'Overdue');assert.equal(availability(p,[transition(late,'returned',[late],[p])],s,e),'Available')});
+test('overlap confirmation denied, non-overlap allowed',()=>{const second={...b,id:'two',status:'pending'};assert.throws(()=>transition(second,'confirmed',[b,second],[p]));assert.equal(transition({...second,start:addDays(e,1),end:addDays(e,2)},'confirmed',[b],[p]).status,'confirmed')});
+test('same day rental is one day, inclusive date calculation',()=>{assert.equal(days(s,s),1);assert.equal(days(s,e),3)});
+test('maintenance unavailable',()=>assert.equal(availability({...p,active:false},[],s,e),'Maintenance'));
+test('checked out item cannot be reissued',()=>assert.equal(availability(p,[{...b,status:'picked_up'}],addDays(e,1),addDays(e,2)),'Rented out'));
+test('future booking cannot be picked up prematurely',()=>assert.throws(()=>transition({...b,start:addDays(s,1),end:e},'picked_up',[b],[p])));
+test('today booking may be picked up and returned',()=>{const checked=transition(b,'picked_up',[b],[p]);assert.equal(checked.status,'picked_up');assert.equal(transition(checked,'returned',[checked],[p]).status,'returned')});
